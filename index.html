@@ -83,8 +83,28 @@ function game(name,lat0,lon0,els){
    const big=/church|cathedral/.test(t.building);
    const h=parseFloat(t.height)||parseFloat(t['building:levels'])*3.2||(big?20:8);
    const col=big?walls[2]:walls[e.id%5];
-   p.forEach((v,i)=>{const n=p[(i+1)%p.length];quad([v[0],0,v[1]],[n[0],0,n[1]],[n[0],h,n[1]],[v[0],h,v[1]],col)});
-   flat(p,h,roof);houses.push(p);
+   let area=0,cx=0,cz=0;
+   p.forEach((v,i)=>{const n=p[(i+1)%p.length];area+=v[0]*n[1]-n[0]*v[1];cx+=v[0]/p.length;cz+=v[1]/p.length});
+   const out=area>0?1:-1,floors=Math.max(1,Math.round(h/3.2)),fh=h/floors,pitched=p.length<7&&h<15;
+   const shade=c=>c.clone().multiplyScalar(.9+Math.random()*.18);
+   const glass=color('#33475c'),wood=color('#5a3a22');
+   p.forEach((v,i)=>{
+    const n=p[(i+1)%p.length],dx=n[0]-v[0],dz=n[1]-v[1],l=Math.hypot(dx,dz);if(l<.1)return;
+    const bays=Math.max(1,Math.round(l/3)),ox=out*dz/l*.08,oz=-out*dx/l*.08;
+    const at=(u,y,o=0)=>[v[0]+dx*u+ox*o,y,v[1]+dz*u+oz*o];
+    for(let k=0;k<bays;k++){
+     for(let f=0;f<floors;f++){
+      const u0=k/bays,u1=(k+1)/bays,y0=f*fh,mid=at((u0+u1)/2,y0+fh/2);
+      const c=[at(u0,y0),at(u1,y0),at(u1,y0+fh),at(u0,y0+fh)];
+      c.forEach((q,j)=>tri(q,c[(j+1)%4],mid,shade(col)));
+      if(l>2.5){const door=!f&&k===bays>>1,w0=u0+.25/bays,w1=u1-.25/bays,lo=door?0:y0+fh*.3,hi=y0+fh*.78;
+       quad(at(w0,lo,1),at(w1,lo,1),at(w1,hi,1),at(w0,hi,1),door?wood:shade(glass))}
+     }
+     if(pitched)tri(at(k/bays,h),at((k+1)/bays,h),[cx,h+2.8,cz],shade(roof));
+    }
+   });
+   if(!pitched)flat(p,h,roof);
+   houses.push(p);
   }else if(t.highway){
    const h=t.highway;
    if(/proposed|construction|platform|corridor/.test(h)||t.area==='yes')continue;
@@ -111,6 +131,39 @@ function game(name,lat0,lon0,els){
  scene.add(new THREE.Mesh(geo,new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide})));
  const ground=new THREE.Mesh(new THREE.PlaneGeometry(3000,3000),new THREE.MeshLambertMaterial({color:'#8aa77b'}));
  ground.rotation.x=-Math.PI/2;ground.position.y=-.2;scene.add(ground);
+
+ const used=new Set(),credits=[];
+ function board(lat,lon,url,credit,link){
+  const [bx,bz]=P({lat,lon}),k=Math.round(bx/15)+','+Math.round(bz/15);
+  if(!url||used.has(k)||used.size>=50)return;used.add(k);
+  const im=new Image();im.crossOrigin='anonymous';
+  im.onload=()=>{
+   const c=document.createElement('canvas');c.width=500;c.height=Math.round(500*im.height/im.width)+36;
+   const g=c.getContext('2d');g.drawImage(im,0,0,500,c.height-36);
+   g.fillStyle='#0b4ea2';g.fillRect(0,c.height-36,500,36);
+   g.fillStyle='#fff';g.font='18px sans-serif';g.fillText(credit,8,c.height-12,484);
+   const t=new THREE.CanvasTexture(c);t.minFilter=THREE.LinearFilter;
+   const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:t}));
+   sp.scale.set(6,6*c.height/500,1);sp.position.set(bx,7+3*c.height/500,bz);scene.add(sp);
+   credits.push([credit,link]);
+  };
+  im.src=url;
+ }
+ const plain=h=>new DOMParser().parseFromString(h||'','text/html').body.textContent.trim().slice(0,40);
+ fetch(`https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=geosearch&ggsnamespace=6&ggscoord=${lat0}%7C${lon0}&ggsradius=${R}&ggslimit=50&prop=coordinates|imageinfo&colimit=max&iiprop=url|mime|extmetadata&iiurlwidth=500`)
+ .then(r=>r.json()).then(j=>{for(const p of Object.values(j.query?.pages||{})){
+  const i=p.imageinfo?.[0],c=p.coordinates?.[0];if(!c||i?.mime!=='image/jpeg')continue;
+  const m=i.extmetadata||{};
+  board(c.lat,c.lon,i.thumburl,`${plain(m.Artist?.value)||'Autorius nenurodytas'}, ${m.LicenseShortName?.value||'žr. šaltinį'}, Wikimedia Commons`,i.descriptionurl);
+ }}).catch(e=>console.warn(e));
+ const dLat=R/110574,dLon=R/kx;
+ fetch(`https://api.panoramax.xyz/api/search?bbox=${lon0-dLon},${lat0-dLat},${lon0+dLon},${lat0+dLat}&limit=100`)
+ .then(r=>r.json()).then(j=>{for(const f of j.features||[]){
+  const [lon,lat]=f.geometry.coordinates;
+  board(lat,lon,(f.assets?.thumb||f.assets?.sd)?.href,
+   `${f.providers?.at(-1)?.name||'Panoramax autorius'}, ${f.properties?.license||'CC BY-SA 4.0 arba LO 2.0'}, Panoramax`,
+   f.links?.find(l=>l.rel==='self')?.href);
+ }}).catch(e=>console.warn(e));
 
  const car=new THREE.Group();
  const box=(w,h,d,c,y,z,x=0)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshLambertMaterial({color:c}));m.position.set(x,y,z);car.add(m)};
@@ -161,6 +214,7 @@ function game(name,lat0,lon0,els){
   ring.visible=false;$('arrow').style.display='none';
   let best=time;try{const k='best:'+name;best=Math.min(time,+localStorage.getItem(k)||1e9);localStorage.setItem(k,best)}catch(e){}
   $('list').innerHTML='';add('Žaisti dar kartą',()=>location.reload());
+  for(const [t,u] of credits){const a=document.createElement('a');a.textContent=t;if(u)a.href=u;a.target='_blank';a.style.cssText='color:#fff;font-size:12px';$('list').append(a)}
   $('msg').textContent=`Finišas! Tavo laikas ${time.toFixed(1)} s, geriausias ${best.toFixed(1)} s.`;
   $('menu').style.display='block';
  }
