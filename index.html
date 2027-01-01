@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="lt"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0b4ea2">
+<title>Miesto lenktynės</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@500;800&display=swap">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;user-select:none;-webkit-user-select:none}
+body{font-family:Overpass,sans-serif;overflow:hidden;color:#fff;background:#0b4ea2}
+canvas{display:block;touch-action:none}
+#menu{position:fixed;inset:0;overflow:auto;background:#0b4ea2;padding:24px;z-index:3}
+#menu h1{font-size:2rem;margin-bottom:4px}
+#list{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:16px 0}
+button{font:800 1.1rem Overpass,sans-serif;border:3px solid #fff;border-radius:10px;background:#0b4ea2;color:#fff;padding:12px}
+.sign{position:fixed;background:#0b4ea2;border:2px solid #fff;border-radius:8px;padding:6px 10px;font-weight:800}
+#street{top:10px;left:10px;max-width:45vw}
+#info{top:10px;right:10px;text-align:right}
+#arrow{position:fixed;top:8px;left:50%;margin-left:-22px;width:44px;text-align:center;font-size:40px;color:#ffd200;text-shadow:0 0 4px #000}
+.pad{position:fixed;bottom:calc(16px + env(safe-area-inset-bottom));width:19vw;max-width:110px;height:84px;background:#0008;touch-action:none}
+#L{left:10px}#R{left:calc(20px + min(19vw,110px))}#G{right:10px}#B{right:calc(20px + min(19vw,110px))}
+#osm{position:fixed;bottom:1px;left:50%;transform:translateX(-50%);font-size:10px;white-space:nowrap;text-shadow:0 0 3px #000}
+</style></head><body>
+<div id="menu"><h1>Miesto lenktynės</h1><p id="msg">Pasirink, kur lenktyniauti. Telefoną laikyk horizontaliai.</p><div id="list"></div></div>
+<div class="sign" id="street"></div><div class="sign" id="info"></div><div id="arrow">▲</div>
+<button class="pad" id="L">◀</button><button class="pad" id="R">▶</button><button class="pad" id="B">Stabdis</button><button class="pad" id="G">Gazas</button>
+<div id="osm">© OpenStreetMap bendraautoriai</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id),R=500;
+const API=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter'];
+const key={};
+for(const k of 'LRGB'){const b=$(k);b.onpointerdown=()=>key[k]=1;b.onpointerup=b.onpointercancel=b.onpointerleave=()=>key[k]=0}
+const KB={ArrowLeft:'L',ArrowRight:'R',ArrowUp:'G',ArrowDown:'B'};
+onkeydown=e=>key[KB[e.key]]=1;onkeyup=e=>key[KB[e.key]]=0;oncontextmenu=e=>e.preventDefault();
+
+const cities=[['Vilnius',54.6872,25.2797],['Kaunas',54.8972,23.9130],['Klaipėda',55.7080,21.1350],['Šiauliai',55.9333,23.3140],['Panevėžys',55.7322,24.3570],['Trakai',54.6400,24.9340]];
+for(const [n,a,o] of cities)add(n,()=>start(n,a,o));
+add('Mano vieta',()=>navigator.geolocation.getCurrentPosition(
+ p=>start('Mano vieta',+p.coords.latitude.toFixed(3),+p.coords.longitude.toFixed(3)),
+ ()=>$('msg').textContent='Nepavyko nustatyti vietos. Leisk ją naudoti arba pasirink miestą.'));
+function add(t,f){const b=document.createElement('button');b.textContent=t;b.onclick=f;$('list').append(b)}
+
+let busy=false;
+async function start(name,lat,lon){
+ if(busy)return;busy=true;
+ document.documentElement.requestFullscreen?.()?.catch(()=>{});
+ $('msg').textContent='Kraunamas žemėlapis…';
+ const a=`(around:${R},${lat},${lon})`;
+ const q=`[out:json][timeout:25];(way${a}[highway];way${a}[building];way${a}[natural=water];way${a}[waterway=river];way${a}[leisure=park];node${a}[natural=tree];);out geom;`;
+ for(const u of API){
+  try{const r=await fetch(u+'?data='+encodeURIComponent(q));if(!r.ok)continue;
+   const els=(await r.json()).elements;
+   if(game(name,lat,lon,els))$('menu').style.display='none';
+   else{busy=false;$('msg').textContent='Čia per mažai kelių. Pasirink kitą vietą.'}
+   return;
+  }catch(e){console.error(e)}
+ }
+ busy=false;$('msg').textContent='Nepavyko įkelti žemėlapio. Patikrink internetą ir po minutės bandyk dar kartą.';
+}
+
+function game(name,lat0,lon0,els){
+ const kx=111320*Math.cos(lat0*Math.PI/180),P=g=>[(g.lon-lon0)*kx,-(g.lat-lat0)*110574];
+ const V=[],C=[],roads=[],houses=[];
+ const tri=(a,b,c,col)=>{V.push(...a,...b,...c);for(let i=0;i<3;i++)C.push(col.r,col.g,col.b)};
+ const quad=(a,b,c,d,col)=>{tri(a,b,c,col);tri(a,c,d,col)};
+ const color=h=>new THREE.Color(h);
+ const walls=['#e8d3a8','#d9a38a','#f1ece0','#c9c3b5','#e6c16e'].map(color);
+ const roof=color('#9c5445'),asphalt=color('#45484f'),path=color('#b9b2a4'),water=color('#3f7fbf'),park=color('#4f9a52');
+ const flat=(p,y,col)=>{for(const f of THREE.ShapeUtils.triangulateShape(p.map(v=>new THREE.Vector2(...v)),[]))tri(...f.map(i=>[p[i][0],y,p[i][1]]),col)};
+ const line=(p,w,y,col)=>{for(let i=1;i<p.length;i++){
+  const [x1,z1]=p[i-1],[x2,z2]=p[i],l=Math.hypot(x2-x1,z2-z1)||1,ux=(x2-x1)/l,uz=(z2-z1)/l;
+  const ex=ux*w/4,ez=uz*w/4,nx=-uz*w/2,nz=ux*w/2;
+  quad([x1-ex+nx,y,z1-ez+nz],[x2+ex+nx,y,z2+ez+nz],[x2+ex-nx,y,z2+ez-nz],[x1-ex-nx,y,z1-ez-nz],col)}};
+ for(const e of els){
+  const t=e.tags||{};
+  if(e.type==='node'){const [x,z]=P(e),c=[[x-2,z-2],[x+2,z-2],[x+2,z+2],[x-2,z+2]];
+   c.forEach((v,i)=>{const n=c[(i+1)%4];tri([v[0],2,v[1]],[n[0],2,n[1]],[x,8,z],park)});continue}
+  const p=e.geometry.map(P);
+  if(t.building){
+   p.pop();if(p.length<3)continue;
+   const big=/church|cathedral/.test(t.building);
+   const h=parseFloat(t.height)||parseFloat(t['building:levels'])*3.2||(big?20:8);
+   const col=big?walls[2]:walls[e.id%5];
+   p.forEach((v,i)=>{const n=p[(i+1)%p.length];quad([v[0],0,v[1]],[n[0],0,n[1]],[n[0],h,n[1]],[v[0],h,v[1]],col)});
+   flat(p,h,roof);houses.push(p);
+  }else if(t.highway){
+   const h=t.highway;
+   if(/proposed|construction|platform|corridor/.test(h)||t.area==='yes')continue;
+   const foot=/footway|path|steps|cycleway|track|bridleway/.test(h);
+   const w=foot?2:/motorway|trunk|primary/.test(h)?13:/secondary|tertiary/.test(h)?10:h==='service'?4.5:7.5;
+   line(p,w,foot?.04:.08+w/500,foot?path:asphalt);
+   if(!foot)for(let i=1;i<p.length;i++)roads.push({a:p[i-1],b:p[i],w,n:t.name});
+  }else if(t.waterway)line(p,35,.02,water);
+  else if(p.length>3)flat(p,t.leisure?.01:.03,t.leisure?park:water);
+ }
+ const main=roads.filter(s=>s.w>=7&&Math.hypot(...s.a)<R*.8);
+ if(main.length<10)return false;
+
+ const scene=new THREE.Scene();scene.background=color('#a9d4f5');scene.fog=new THREE.Fog('#a9d4f5',150,600);
+ const cam=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,1,800);
+ const ren=new THREE.WebGLRenderer({antialias:true});
+ ren.setPixelRatio(Math.min(devicePixelRatio,1.5));ren.setSize(innerWidth,innerHeight);document.body.prepend(ren.domElement);
+ onresize=()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();ren.setSize(innerWidth,innerHeight)};
+ scene.add(new THREE.HemisphereLight('#fff','#556',.85));
+ const sun=new THREE.DirectionalLight('#fff',.4);sun.position.set(1,2,.5);scene.add(sun);
+ const geo=new THREE.BufferGeometry();
+ geo.setAttribute('position',new THREE.Float32BufferAttribute(V,3));
+ geo.setAttribute('color',new THREE.Float32BufferAttribute(C,3));geo.computeVertexNormals();
+ scene.add(new THREE.Mesh(geo,new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide})));
+ const ground=new THREE.Mesh(new THREE.PlaneGeometry(3000,3000),new THREE.MeshLambertMaterial({color:'#8aa77b'}));
+ ground.rotation.x=-Math.PI/2;ground.position.y=-.2;scene.add(ground);
+
+ const car=new THREE.Group();
+ const box=(w,h,d,c,y,z,x=0)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshLambertMaterial({color:c}));m.position.set(x,y,z);car.add(m)};
+ box(2,.35,4,'#c1272d',.6,0);box(2,.4,4,'#006a44',.95,0);box(1.7,.7,2,'#fdb913',1.5,-.3);
+ for(const x of[-1,1])for(const z of[-1.3,1.3])box(.4,.8,.8,'#111',.4,z,x);
+ scene.add(car);
+
+ const mid=s=>[(s.a[0]+s.b[0])/2,(s.a[1]+s.b[1])/2];
+ const s0=main.reduce((m,s)=>Math.hypot(...mid(s))<Math.hypot(...mid(m))?s:m);
+ let [x,z]=mid(s0),ang=Math.atan2(s0.b[0]-s0.a[0],s0.b[1]-s0.a[1]),v=0,time=0,started=false,done=0,last=performance.now();
+ const goals=[];let prev=[x,z];
+ for(let i=0;i<500&&goals.length<8;i++){const m=mid(main[Math.random()*main.length|0]),d=Math.hypot(m[0]-prev[0],m[1]-prev[1]);if(d>100&&d<400){goals.push(m);prev=m}}
+ if(!goals.length)goals.push(mid(main[0]));
+ const ring=new THREE.Mesh(new THREE.CylinderGeometry(6,6,20,24,1,true),new THREE.MeshBasicMaterial({color:'#ffd200',transparent:true,opacity:.45,side:THREE.DoubleSide}));
+ scene.add(ring);
+
+ function nearest(){let best,bd=1e9;for(const s of roads){
+  const dx=s.b[0]-s.a[0],dz=s.b[1]-s.a[1],t=Math.max(0,Math.min(1,((x-s.a[0])*dx+(z-s.a[1])*dz)/(dx*dx+dz*dz||1)));
+  const d=Math.hypot(x-s.a[0]-t*dx,z-s.a[1]-t*dz)-s.w/2;if(d<bd){bd=d;best=s}}
+  return{s:best,on:bd<1}}
+ const inside=(px,pz)=>houses.some(p=>{let c=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const a=p[i],b=p[j];if((a[1]>pz)!==(b[1]>pz)&&px<(b[0]-a[0])*(pz-a[1])/(b[1]-a[1])+a[0])c=!c}return c});
+
+ cam.position.set(x-Math.sin(ang)*11,6,z-Math.cos(ang)*11);
+ ren.setAnimationLoop(now=>{
+  const dt=Math.min((now-last)/1000,.05);last=now;
+  const fin=done>=goals.length,here=nearest();
+  if(key.G&&!fin){v+=14*dt;started=true}
+  if(key.B)v-=24*dt;
+  v*=1-(key.G?.1:.7)*dt;
+  const max=here.on?33:10;
+  if(v>max)v=Math.max(max,v-35*dt);v=Math.max(v,-8);
+  ang+=((key.L?1:0)-(key.R?1:0))*dt*2.2*Math.max(-1,Math.min(1,v/7))/(1+Math.abs(v)/45);
+  const ox=x,oz=z,fx=Math.sin(ang),fz=Math.cos(ang);
+  x+=fx*v*dt;z+=fz*v*dt;
+  const nose=v>0?2:-2;
+  if(!nearest().on&&inside(x+fx*nose,z+fz*nose)){x=ox;z=oz;v*=-.3}
+  car.position.set(x,0,z);car.rotation.y=ang;
+  cam.position.lerp(new THREE.Vector3(x-fx*11,6,z-fz*11),Math.min(1,dt*6));cam.lookAt(x+fx*6,1,z+fz*6);
+  if(started&&!fin)time+=dt;
+  if(!fin){const g=goals[done];ring.position.set(g[0],10,g[1]);
+   $('arrow').style.transform=`rotate(${ang-Math.atan2(g[0]-x,g[1]-z)}rad)`;
+   if(Math.hypot(g[0]-x,g[1]-z)<8&&++done===goals.length)finish()}
+  $('street').textContent=here.on&&here.s.n||name;
+  $('info').textContent=`${done}/${goals.length} taškų, ${time.toFixed(1)} s, ${Math.round(Math.abs(v)*3.6)} km/h`;
+  ren.render(scene,cam);
+ });
+ function finish(){
+  ring.visible=false;$('arrow').style.display='none';
+  let best=time;try{const k='best:'+name;best=Math.min(time,+localStorage.getItem(k)||1e9);localStorage.setItem(k,best)}catch(e){}
+  $('list').innerHTML='';add('Žaisti dar kartą',()=>location.reload());
+  $('msg').textContent=`Finišas! Tavo laikas ${time.toFixed(1)} s, geriausias ${best.toFixed(1)} s.`;
+  $('menu').style.display='block';
+ }
+ return true;
+}
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>
