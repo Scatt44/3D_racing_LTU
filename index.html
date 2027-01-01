@@ -1,224 +1,101 @@
 <!doctype html>
-<html lang="lt"><head>
+<html lang="lt">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#0b4ea2">
-<title>Miesto lenktynės</title>
+<meta name="referrer" content="no-referrer">
+<title>Miesto lenktynės – privatumo režimas</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@500;800&display=swap">
 <style>
 *{box-sizing:border-box;margin:0;padding:0;user-select:none;-webkit-user-select:none}
-body{font-family:Overpass,sans-serif;overflow:hidden;color:#fff;background:#0b4ea2}
-canvas{display:block;touch-action:none}
-#menu{position:fixed;inset:0;overflow:auto;background:#0b4ea2;padding:24px;z-index:3}
-#menu h1{font-size:2rem;margin-bottom:4px}
-#list{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:16px 0}
-button{font:800 1.1rem Overpass,sans-serif;border:3px solid #fff;border-radius:10px;background:#0b4ea2;color:#fff;padding:12px}
-.sign{position:fixed;background:#0b4ea2;border:2px solid #fff;border-radius:8px;padding:6px 10px;font-weight:800}
-#street{top:10px;left:10px;max-width:45vw}
-#info{top:10px;right:10px;text-align:right}
-#arrow{position:fixed;top:8px;left:50%;margin-left:-22px;width:44px;text-align:center;font-size:40px;color:#ffd200;text-shadow:0 0 4px #000}
-.pad{position:fixed;bottom:calc(16px + env(safe-area-inset-bottom));width:19vw;max-width:110px;height:84px;background:#0008;touch-action:none}
-#L{left:10px}#R{left:calc(20px + min(19vw,110px))}#G{right:10px}#B{right:calc(20px + min(19vw,110px))}
-#osm{position:fixed;bottom:1px;left:50%;transform:translateX(-50%);font-size:10px;white-space:nowrap;text-shadow:0 0 3px #000}
-</style></head><body>
-<div id="menu"><h1>Miesto lenktynės</h1><p id="msg">Pasirink, kur lenktyniauti. Telefoną laikyk horizontaliai.</p><div id="list"></div></div>
-<div class="sign" id="street"></div><div class="sign" id="info"></div><div id="arrow">▲</div>
+body{font-family:system-ui,Arial,sans-serif;overflow:hidden;color:#fff;background:#0b4ea2}
+#menu{position:fixed;inset:0;overflow:auto;background:#0b4ea2;padding:20px;z-index:3}
+h1{font-size:1.8rem;margin-bottom:8px}p{line-height:1.4}
+#picker{display:grid;grid-template-columns:1fr 1.15fr;gap:14px;margin-top:16px;max-width:1100px}
+#search{width:100%;padding:13px;border:2px solid #fff;border-radius:9px;font:700 1rem system-ui;margin:8px 0}
+#list{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:12px 0}
+button{font:800 1rem system-ui;border:2px solid #fff;border-radius:10px;background:#0b4ea2;color:#fff;padding:12px}
+#map{height:min(58vh,470px);min-height:250px;border:2px solid #fff;border-radius:10px;background:#dce8d2;overflow:hidden}
+#map canvas{width:100%;height:100%;display:block;touch-action:manipulation}
+#selected{margin:8px 0;font-weight:800}
+#privacy{margin-top:14px;padding:12px;border:1px solid #ffffff88;border-radius:9px;font-size:.9rem}
+#game{position:fixed;inset:0;display:none;background:#8ba879}
+#world{width:100%;height:100%;display:block}
+.sign{position:fixed;top:10px;background:#0b4ea2;border:2px solid #fff;border-radius:8px;padding:7px 10px;font-weight:800;z-index:1}
+#street{left:10px;max-width:45vw}#info{right:10px;text-align:right}
+.pad{position:fixed;bottom:calc(16px + env(safe-area-inset-bottom));width:20vw;max-width:110px;height:76px;background:#0009;touch-action:none;z-index:2}
+#L{left:10px}#R{left:calc(20px + min(20vw,110px))}#B{right:10px}#G{right:calc(20px + min(20vw,110px))}
+#back{position:fixed;top:60px;left:10px;z-index:2;font-size:.8rem;padding:8px}
+@media(max-width:680px){#picker{grid-template-columns:1fr}#map{height:34vh;min-height:210px}#list{max-height:24vh;overflow:auto}}
+</style>
+</head>
+<body>
+<div id="menu">
+<h1>Miesto lenktynės</h1>
+<p>Pasirink gyvenvietę. Žaidimo 3D grafika ir žemėlapio duomenys generuojami šiame įrenginyje.</p>
+<div id="picker">
+<section>
+<label for="search">Gyvenvietės paieška</label>
+<input id="search" type="search" placeholder="Pvz., Židikai, Mažeikiai…" autocomplete="off">
+<div id="selected">Pasirinkta: Židikai</div><div id="list"></div>
+<button id="drive">Pradėti važiavimą</button>
+</section>
+<section><div id="map"><canvas id="mapCanvas" aria-label="Scheminis Lietuvos žemėlapis"></canvas></div>
+<small>Scheminis vietinis žemėlapis – be išorinių žemėlapio serverių.</small></section>
+</div>
+<div id="privacy"><b>Privatumo režimas:</b> nėra GPS, analitikos, reklamų, išorinių bibliotekų, API ar tinklo užklausų. Žaidimo aplinka generuojama vietoje.</div>
+</div>
+<div id="game">
+<canvas id="world"></canvas>
+<div class="sign" id="street"></div><div class="sign" id="info"></div>
+<button id="back">← Meniu</button>
 <button class="pad" id="L">◀</button><button class="pad" id="R">▶</button><button class="pad" id="B">Stabdis</button><button class="pad" id="G">Gazas</button>
-<div id="osm">© OpenStreetMap bendraautoriai</div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</div>
 <script>
-const $=id=>document.getElementById(id),R=500;
-const API=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter'];
-const key={};
-for(const k of 'LRGB'){const b=$(k);b.onpointerdown=()=>key[k]=1;b.onpointerup=b.onpointercancel=b.onpointerleave=()=>key[k]=0}
-const KB={ArrowLeft:'L',ArrowRight:'R',ArrowUp:'G',ArrowDown:'B'};
-onkeydown=e=>key[KB[e.key]]=1;onkeyup=e=>key[KB[e.key]]=0;oncontextmenu=e=>e.preventDefault();
+"use strict";
+const $=id=>document.getElementById(id);
+const places=[
+ ["Židikai",56.3202,22.0131,"Mažeikių r."],["Mažeikiai",56.3167,22.3333,"Mažeikių r."],
+ ["Seda",56.1686,22.0908,"Mažeikių r."],["Ylakiai",56.2750,21.8500,"Skuodo r."],
+ ["Pikeliai",56.3667,22.1500,"Mažeikių r."],["Lūšė",56.3500,22.0000,"Mažeikių r."],
+ ["Vilnius",54.6872,25.2797,"Vilniaus m."],["Kaunas",54.8972,23.9130,"Kauno m."],
+ ["Klaipėda",55.7080,21.1350,"Klaipėdos m."],["Šiauliai",55.9333,23.3140,"Šiaulių m."],
+ ["Panevėžys",55.7322,24.3570,"Panevėžio m."],["Trakai",54.6400,24.9340,"Trakų r."]
+];
+let chosen=places[0];
+function selectPlace(p){chosen=p;$("selected").textContent="Pasirinkta: "+p[0]+" ("+p[3]+")";drawMap()}
+function renderList(q=""){const found=places.filter(p=>p[0].toLocaleLowerCase("lt").includes(q.toLocaleLowerCase("lt"))||p[3].toLocaleLowerCase("lt").includes(q.toLocaleLowerCase("lt")));$("list").replaceChildren();for(const p of found){const b=document.createElement("button");b.textContent=p[0];b.onclick=()=>selectPlace(p);$("list").append(b)}}
+$("search").addEventListener("input",e=>renderList(e.target.value.trim()));renderList();
+const mc=$("mapCanvas"),mctx=mc.getContext("2d");
+function drawMap(){const w=mc.clientWidth,h=mc.clientHeight,d=Math.min(devicePixelRatio||1,2);mc.width=Math.max(1,w*d);mc.height=Math.max(1,h*d);mctx.setTransform(d,0,0,d,0,0);mctx.fillStyle="#dce8d2";mctx.fillRect(0,0,w,h);const poly=[[.12,.18],[.25,.12],[.39,.16],[.52,.10],[.68,.17],[.82,.15],[.91,.29],[.86,.46],[.92,.61],[.78,.76],[.63,.72],[.52,.88],[.35,.81],[.22,.86],[.13,.68],[.17,.49],[.08,.35]];mctx.beginPath();poly.forEach(([x,y],i)=>i?mctx.lineTo(x*w,y*h):mctx.moveTo(x*w,y*h));mctx.closePath();mctx.fillStyle="#b9d1a8";mctx.fill();mctx.strokeStyle="#77966c";mctx.lineWidth=2;mctx.stroke();const xy=p=>[(p[2]-20.9)/(26.8-20.9)*w,(56.5-p[1])/(56.5-53.9)*h];for(const p of places){const [x,y]=xy(p),a=p===chosen;mctx.beginPath();mctx.arc(x,y,a?6:3.5,0,Math.PI*2);mctx.fillStyle=a?"#d12c35":"#315b91";mctx.fill();mctx.strokeStyle="#fff";mctx.stroke();mctx.font=(a?"bold ":"")+"11px system-ui";mctx.fillStyle="#183047";mctx.fillText(p[0],x+7,y-5)}}
+mc.addEventListener("click",e=>{const r=mc.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,lon=20.9+x/r.width*5.9,lat=56.5-y/r.height*2.6;let best=1e9,hit=chosen;for(const p of places){const d=Math.hypot((p[2]-lon)*Math.cos(lat*Math.PI/180),p[1]-lat);if(d<best){best=d;hit=p}}if(best<.38)selectPlace(hit)});addEventListener("resize",drawMap);drawMap();
 
-const cities=[['Vilnius',54.6872,25.2797],['Kaunas',54.8972,23.9130],['Klaipėda',55.7080,21.1350],['Šiauliai',55.9333,23.3140],['Panevėžys',55.7322,24.3570],['Trakai',54.6400,24.9340]];
-for(const [n,a,o] of cities)add(n,()=>start(n,a,o));
-add('Mano vieta',()=>navigator.geolocation.getCurrentPosition(
- p=>start('Mano vieta',+p.coords.latitude.toFixed(3),+p.coords.longitude.toFixed(3)),
- ()=>$('msg').textContent='Nepavyko nustatyti vietos. Leisk ją naudoti arba pasirink miestą.'));
-function add(t,f){const b=document.createElement('button');b.textContent=t;b.onclick=f;$('list').append(b)}
-
-let busy=false;
-async function start(name,lat,lon){
- if(busy)return;busy=true;
- document.documentElement.requestFullscreen?.()?.catch(()=>{});
- $('msg').textContent='Kraunamas žemėlapis…';
- const a=`(around:${R},${lat},${lon})`;
- const q=`[out:json][timeout:25];(way${a}[highway];way${a}[building];way${a}[natural=water];way${a}[waterway=river];way${a}[leisure=park];node${a}[natural=tree];);out geom;`;
- for(const u of API){
-  try{const r=await fetch(u+'?data='+encodeURIComponent(q));if(!r.ok)continue;
-   const els=(await r.json()).elements;
-   if(game(name,lat,lon,els))$('menu').style.display='none';
-   else{busy=false;$('msg').textContent='Čia per mažai kelių. Pasirink kitą vietą.'}
-   return;
-  }catch(e){console.error(e)}
- }
- busy=false;$('msg').textContent='Nepavyko įkelti žemėlapio. Patikrink internetą ir po minutės bandyk dar kartą.';
-}
-
-function game(name,lat0,lon0,els){
- const kx=111320*Math.cos(lat0*Math.PI/180),P=g=>[(g.lon-lon0)*kx,-(g.lat-lat0)*110574];
- const V=[],C=[],roads=[],houses=[];
- const tri=(a,b,c,col)=>{V.push(...a,...b,...c);for(let i=0;i<3;i++)C.push(col.r,col.g,col.b)};
- const quad=(a,b,c,d,col)=>{tri(a,b,c,col);tri(a,c,d,col)};
- const color=h=>new THREE.Color(h);
- const walls=['#e8d3a8','#d9a38a','#f1ece0','#c9c3b5','#e6c16e'].map(color);
- const roof=color('#9c5445'),asphalt=color('#45484f'),path=color('#b9b2a4'),water=color('#3f7fbf'),park=color('#4f9a52');
- const flat=(p,y,col)=>{for(const f of THREE.ShapeUtils.triangulateShape(p.map(v=>new THREE.Vector2(...v)),[]))tri(...f.map(i=>[p[i][0],y,p[i][1]]),col)};
- const line=(p,w,y,col)=>{for(let i=1;i<p.length;i++){
-  const [x1,z1]=p[i-1],[x2,z2]=p[i],l=Math.hypot(x2-x1,z2-z1)||1,ux=(x2-x1)/l,uz=(z2-z1)/l;
-  const ex=ux*w/4,ez=uz*w/4,nx=-uz*w/2,nz=ux*w/2;
-  quad([x1-ex+nx,y,z1-ez+nz],[x2+ex+nx,y,z2+ez+nz],[x2+ex-nx,y,z2+ez-nz],[x1-ex-nx,y,z1-ez-nz],col)}};
- for(const e of els){
-  const t=e.tags||{};
-  if(e.type==='node'){const [x,z]=P(e),c=[[x-2,z-2],[x+2,z-2],[x+2,z+2],[x-2,z+2]];
-   c.forEach((v,i)=>{const n=c[(i+1)%4];tri([v[0],2,v[1]],[n[0],2,n[1]],[x,8,z],park)});continue}
-  const p=e.geometry.map(P);
-  if(t.building){
-   p.pop();if(p.length<3)continue;
-   const big=/church|cathedral/.test(t.building);
-   const h=parseFloat(t.height)||parseFloat(t['building:levels'])*3.2||(big?20:8);
-   const col=big?walls[2]:walls[e.id%5];
-   let area=0,cx=0,cz=0;
-   p.forEach((v,i)=>{const n=p[(i+1)%p.length];area+=v[0]*n[1]-n[0]*v[1];cx+=v[0]/p.length;cz+=v[1]/p.length});
-   const out=area>0?1:-1,floors=Math.max(1,Math.round(h/3.2)),fh=h/floors,pitched=p.length<7&&h<15;
-   const shade=c=>c.clone().multiplyScalar(.9+Math.random()*.18);
-   const glass=color('#33475c'),wood=color('#5a3a22');
-   p.forEach((v,i)=>{
-    const n=p[(i+1)%p.length],dx=n[0]-v[0],dz=n[1]-v[1],l=Math.hypot(dx,dz);if(l<.1)return;
-    const bays=Math.max(1,Math.round(l/3)),ox=out*dz/l*.08,oz=-out*dx/l*.08;
-    const at=(u,y,o=0)=>[v[0]+dx*u+ox*o,y,v[1]+dz*u+oz*o];
-    for(let k=0;k<bays;k++){
-     for(let f=0;f<floors;f++){
-      const u0=k/bays,u1=(k+1)/bays,y0=f*fh,mid=at((u0+u1)/2,y0+fh/2);
-      const c=[at(u0,y0),at(u1,y0),at(u1,y0+fh),at(u0,y0+fh)];
-      c.forEach((q,j)=>tri(q,c[(j+1)%4],mid,shade(col)));
-      if(l>2.5){const door=!f&&k===bays>>1,w0=u0+.25/bays,w1=u1-.25/bays,lo=door?0:y0+fh*.3,hi=y0+fh*.78;
-       quad(at(w0,lo,1),at(w1,lo,1),at(w1,hi,1),at(w0,hi,1),door?wood:shade(glass))}
-     }
-     if(pitched)tri(at(k/bays,h),at((k+1)/bays,h),[cx,h+2.8,cz],shade(roof));
-    }
-   });
-   if(!pitched)flat(p,h,roof);
-   houses.push(p);
-  }else if(t.highway){
-   const h=t.highway;
-   if(/proposed|construction|platform|corridor/.test(h)||t.area==='yes')continue;
-   const foot=/footway|path|steps|cycleway|track|bridleway/.test(h);
-   const w=foot?2:/motorway|trunk|primary/.test(h)?13:/secondary|tertiary/.test(h)?10:h==='service'?4.5:7.5;
-   line(p,w,foot?.04:.08+w/500,foot?path:asphalt);
-   if(!foot)for(let i=1;i<p.length;i++)roads.push({a:p[i-1],b:p[i],w,n:t.name});
-  }else if(t.waterway)line(p,35,.02,water);
-  else if(p.length>3)flat(p,t.leisure?.01:.03,t.leisure?park:water);
- }
- const main=roads.filter(s=>s.w>=7&&Math.hypot(...s.a)<R*.8);
- if(main.length<10)return false;
-
- const scene=new THREE.Scene();scene.background=color('#a9d4f5');scene.fog=new THREE.Fog('#a9d4f5',150,600);
- const cam=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,1,800);
- const ren=new THREE.WebGLRenderer({antialias:true});
- ren.setPixelRatio(Math.min(devicePixelRatio,1.5));ren.setSize(innerWidth,innerHeight);document.body.prepend(ren.domElement);
- onresize=()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();ren.setSize(innerWidth,innerHeight)};
- scene.add(new THREE.HemisphereLight('#fff','#556',.85));
- const sun=new THREE.DirectionalLight('#fff',.4);sun.position.set(1,2,.5);scene.add(sun);
- const geo=new THREE.BufferGeometry();
- geo.setAttribute('position',new THREE.Float32BufferAttribute(V,3));
- geo.setAttribute('color',new THREE.Float32BufferAttribute(C,3));geo.computeVertexNormals();
- scene.add(new THREE.Mesh(geo,new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide})));
- const ground=new THREE.Mesh(new THREE.PlaneGeometry(3000,3000),new THREE.MeshLambertMaterial({color:'#8aa77b'}));
- ground.rotation.x=-Math.PI/2;ground.position.y=-.2;scene.add(ground);
-
- const used=new Set(),credits=[];
- function board(lat,lon,url,credit,link){
-  const [bx,bz]=P({lat,lon}),k=Math.round(bx/15)+','+Math.round(bz/15);
-  if(!url||used.has(k)||used.size>=50)return;used.add(k);
-  const im=new Image();im.crossOrigin='anonymous';
-  im.onload=()=>{
-   const c=document.createElement('canvas');c.width=500;c.height=Math.round(500*im.height/im.width)+36;
-   const g=c.getContext('2d');g.drawImage(im,0,0,500,c.height-36);
-   g.fillStyle='#0b4ea2';g.fillRect(0,c.height-36,500,36);
-   g.fillStyle='#fff';g.font='18px sans-serif';g.fillText(credit,8,c.height-12,484);
-   const t=new THREE.CanvasTexture(c);t.minFilter=THREE.LinearFilter;
-   const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:t}));
-   sp.scale.set(6,6*c.height/500,1);sp.position.set(bx,7+3*c.height/500,bz);scene.add(sp);
-   credits.push([credit,link]);
-  };
-  im.src=url;
- }
- const plain=h=>new DOMParser().parseFromString(h||'','text/html').body.textContent.trim().slice(0,40);
- fetch(`https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=geosearch&ggsnamespace=6&ggscoord=${lat0}%7C${lon0}&ggsradius=${R}&ggslimit=50&prop=coordinates|imageinfo&colimit=max&iiprop=url|mime|extmetadata&iiurlwidth=500`)
- .then(r=>r.json()).then(j=>{for(const p of Object.values(j.query?.pages||{})){
-  const i=p.imageinfo?.[0],c=p.coordinates?.[0];if(!c||i?.mime!=='image/jpeg')continue;
-  const m=i.extmetadata||{};
-  board(c.lat,c.lon,i.thumburl,`${plain(m.Artist?.value)||'Autorius nenurodytas'}, ${m.LicenseShortName?.value||'žr. šaltinį'}, Wikimedia Commons`,i.descriptionurl);
- }}).catch(e=>console.warn(e));
- const dLat=R/110574,dLon=R/kx;
- fetch(`https://api.panoramax.xyz/api/search?bbox=${lon0-dLon},${lat0-dLat},${lon0+dLon},${lat0+dLat}&limit=100`)
- .then(r=>r.json()).then(j=>{for(const f of j.features||[]){
-  const [lon,lat]=f.geometry.coordinates;
-  board(lat,lon,(f.assets?.thumb||f.assets?.sd)?.href,
-   `${f.providers?.at(-1)?.name||'Panoramax autorius'}, ${f.properties?.license||'CC BY-SA 4.0 arba LO 2.0'}, Panoramax`,
-   f.links?.find(l=>l.rel==='self')?.href);
- }}).catch(e=>console.warn(e));
-
- const car=new THREE.Group();
- const box=(w,h,d,c,y,z,x=0)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshLambertMaterial({color:c}));m.position.set(x,y,z);car.add(m)};
- box(2,.35,4,'#c1272d',.6,0);box(2,.4,4,'#006a44',.95,0);box(1.7,.7,2,'#fdb913',1.5,-.3);
- for(const x of[-1,1])for(const z of[-1.3,1.3])box(.4,.8,.8,'#111',.4,z,x);
- scene.add(car);
-
- const mid=s=>[(s.a[0]+s.b[0])/2,(s.a[1]+s.b[1])/2];
- const s0=main.reduce((m,s)=>Math.hypot(...mid(s))<Math.hypot(...mid(m))?s:m);
- let [x,z]=mid(s0),ang=Math.atan2(s0.b[0]-s0.a[0],s0.b[1]-s0.a[1]),v=0,time=0,started=false,done=0,last=performance.now();
- const goals=[];let prev=[x,z];
- for(let i=0;i<500&&goals.length<8;i++){const m=mid(main[Math.random()*main.length|0]),d=Math.hypot(m[0]-prev[0],m[1]-prev[1]);if(d>100&&d<400){goals.push(m);prev=m}}
- if(!goals.length)goals.push(mid(main[0]));
- const ring=new THREE.Mesh(new THREE.CylinderGeometry(6,6,20,24,1,true),new THREE.MeshBasicMaterial({color:'#ffd200',transparent:true,opacity:.45,side:THREE.DoubleSide}));
- scene.add(ring);
-
- function nearest(){let best,bd=1e9;for(const s of roads){
-  const dx=s.b[0]-s.a[0],dz=s.b[1]-s.a[1],t=Math.max(0,Math.min(1,((x-s.a[0])*dx+(z-s.a[1])*dz)/(dx*dx+dz*dz||1)));
-  const d=Math.hypot(x-s.a[0]-t*dx,z-s.a[1]-t*dz)-s.w/2;if(d<bd){bd=d;best=s}}
-  return{s:best,on:bd<1}}
- const inside=(px,pz)=>houses.some(p=>{let c=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const a=p[i],b=p[j];if((a[1]>pz)!==(b[1]>pz)&&px<(b[0]-a[0])*(pz-a[1])/(b[1]-a[1])+a[0])c=!c}return c});
-
- cam.position.set(x-Math.sin(ang)*11,6,z-Math.cos(ang)*11);
- ren.setAnimationLoop(now=>{
-  const dt=Math.min((now-last)/1000,.05);last=now;
-  const fin=done>=goals.length,here=nearest();
-  if(key.G&&!fin){v+=14*dt;started=true}
-  if(key.B)v-=24*dt;
-  v*=1-(key.G?.1:.7)*dt;
-  const max=here.on?33:10;
-  if(v>max)v=Math.max(max,v-35*dt);v=Math.max(v,-8);
-  ang+=((key.L?1:0)-(key.R?1:0))*dt*2.2*Math.max(-1,Math.min(1,v/7))/(1+Math.abs(v)/45);
-  const ox=x,oz=z,fx=Math.sin(ang),fz=Math.cos(ang);
-  x+=fx*v*dt;z+=fz*v*dt;
-  const nose=v>0?2:-2;
-  if(!nearest().on&&inside(x+fx*nose,z+fz*nose)){x=ox;z=oz;v*=-.3}
-  car.position.set(x,0,z);car.rotation.y=ang;
-  cam.position.lerp(new THREE.Vector3(x-fx*11,6,z-fz*11),Math.min(1,dt*6));cam.lookAt(x+fx*6,1,z+fz*6);
-  if(started&&!fin)time+=dt;
-  if(!fin){const g=goals[done];ring.position.set(g[0],10,g[1]);
-   $('arrow').style.transform=`rotate(${ang-Math.atan2(g[0]-x,g[1]-z)}rad)`;
-   if(Math.hypot(g[0]-x,g[1]-z)<8&&++done===goals.length)finish()}
-  $('street').textContent=here.on&&here.s.n||name;
-  $('info').textContent=`${done}/${goals.length} taškų, ${time.toFixed(1)} s, ${Math.round(Math.abs(v)*3.6)} km/h`;
-  ren.render(scene,cam);
- });
- function finish(){
-  ring.visible=false;$('arrow').style.display='none';
-  let best=time;try{const k='best:'+name;best=Math.min(time,+localStorage.getItem(k)||1e9);localStorage.setItem(k,best)}catch(e){}
-  $('list').innerHTML='';add('Žaisti dar kartą',()=>location.reload());
-  for(const [t,u] of credits){const a=document.createElement('a');a.textContent=t;if(u)a.href=u;a.target='_blank';a.style.cssText='color:#fff;font-size:12px';$('list').append(a)}
-  $('msg').textContent=`Finišas! Tavo laikas ${time.toFixed(1)} s, geriausias ${best.toFixed(1)} s.`;
-  $('menu').style.display='block';
- }
- return true;
-}
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+const canvas=$("world"),gl=canvas.getContext("webgl",{antialias:true,alpha:false});
+if(!gl){$("drive").disabled=true;$("drive").textContent="Šiame įrenginyje WebGL nepalaikomas";}
+const vs=`attribute vec3 aPos;attribute vec3 aCol;uniform mat4 uProj;uniform mat4 uView;varying vec3 vCol;void main(){gl_Position=uProj*uView*vec4(aPos,1.0);vCol=aCol;}`;
+const fs=`precision mediump float;varying vec3 vCol;void main(){gl_FragColor=vec4(vCol,1.0);}`;
+function shader(type,src){const sh=gl.createShader(type);gl.shaderSource(sh,src);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh));return sh}
+let program=null,loc={};if(gl){program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,vs));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fs));gl.linkProgram(program);gl.useProgram(program);loc={pos:gl.getAttribLocation(program,"aPos"),col:gl.getAttribLocation(program,"aCol"),proj:gl.getUniformLocation(program,"uProj"),view:gl.getUniformLocation(program,"uView")};gl.enable(gl.DEPTH_TEST)}
+const verts=[];
+function tri(a,b,c,col){for(const p of [a,b,c])verts.push(...p,...col)}
+function quad(a,b,c,d,col){tri(a,b,c,col);tri(a,c,d,col)}
+function box(x,y,z,w,h,d,col){const x0=x-w/2,x1=x+w/2,y0=y,y1=y+h,z0=z-d/2,z1=z+d/2;quad([x0,y0,z0],[x1,y0,z0],[x1,y1,z0],[x0,y1,z0],col);quad([x1,y0,z1],[x0,y0,z1],[x0,y1,z1],[x1,y1,z1],col);quad([x0,y0,z1],[x0,y0,z0],[x0,y1,z0],[x0,y1,z1],col);quad([x1,y0,z0],[x1,y0,z1],[x1,y1,z1],[x1,y1,z0],col);quad([x0,y1,z0],[x1,y1,z0],[x1,y1,z1],[x0,y1,z1],col);quad([x0,y0,z1],[x1,y0,z1],[x1,y0,z0],[x0,y0,z0],col)}
+function roadRect(x,z,w,d,col){quad([x,0,z],[x+w,0,z],[x+w,0,z+d],[x,0,z+d],col)}
+function makeScene(){verts.length=0;roadRect(-600,-600,1200,1200,[.31,.48,.30]);for(let i=-5;i<=5;i++){roadRect(i*90-8,-600,16,1200,[.22,.23,.25]);roadRect(-600,i*90-8,1200,16,[.22,.23,.25]);}
+for(let i=-5;i<=5;i++){for(let j=-5;j<=5;j++){if((i+j)%4===0)continue;const x=i*90+((j*13)%15),z=j*90+((i*17)%15),w=25+((i*i+j*j)%23),d=25+((i*7+j*3+100)%22),h=10+((i*19+j*11+200)%45);const c=[[.77,.68,.53],[.76,.52,.43],[.83,.81,.72],[.64,.66,.67]][Math.abs(i*3+j*5)%4];box(x,0,z,w,h,d,c);box(x,h,z,w+1,2,d+1,[.35,.25,.22]);}}
+const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(verts),gl.STATIC_DRAW);return {buffer:b,count:verts.length/6}}
+const scene=gl?makeScene():null;
+function perspective(fovy,aspect,near,far){const f=1/Math.tan(fovy/2),nf=1/(near-far);return [f/aspect,0,0,0,0,f,0,0,0,0,(far+near)*nf,-1,0,0,2*far*near*nf,0]}
+function viewMatrix(x,y,z,yaw){const c=Math.cos(yaw),s=Math.sin(yaw);return [c,0,-s,0, s*.25,1,c*.25,0, s,0,c,0, -(c*x+s*z),-y*.25, s*x-c*z,1]}
+const keys={L:false,R:false,G:false,B:false};for(const k of Object.keys(keys)){const el=$(k);el.addEventListener("pointerdown",e=>{e.preventDefault();keys[k]=true;el.setPointerCapture(e.pointerId)});["pointerup","pointercancel","lostpointercapture"].forEach(t=>el.addEventListener(t,()=>keys[k]=false))}
+const km={ArrowLeft:"L",ArrowRight:"R",ArrowUp:"G",ArrowDown:"B"};addEventListener("keydown",e=>{if(km[e.key])keys[km[e.key]]=true});addEventListener("keyup",e=>{if(km[e.key])keys[km[e.key]]=false});
+let car={x:0,z:0,a:0,v:0},last=0,active=false,elapsed=0;
+function resize(){if(!gl)return;const d=Math.min(devicePixelRatio||1,1.5);canvas.width=Math.floor(innerWidth*d);canvas.height=Math.floor(innerHeight*d);gl.viewport(0,0,canvas.width,canvas.height)}
+addEventListener("resize",resize);resize();
+function start(){if(!gl)return;$("menu").style.display="none";$("game").style.display="block";car={x:0,z:0,a:0,v:0};elapsed=0;active=true;last=performance.now();requestAnimationFrame(tick)}
+$("drive").onclick=start;$("back").onclick=()=>{$("game").style.display="none";$("menu").style.display="block";active=false};
+function tick(now){if(!active)return;const dt=Math.min((now-last)/1000,.05);last=now;if(keys.G)car.v+=20*dt;if(keys.B)car.v-=30*dt;car.v*=Math.pow(.985,dt*60);car.v=Math.max(-7,Math.min(32,car.v));car.a+=((keys.L?1:0)-(keys.R?1:0))*dt*1.9*Math.max(-1,Math.min(1,car.v/8));car.x+=Math.sin(car.a)*car.v*dt;car.z+=Math.cos(car.a)*car.v*dt;if(Math.abs(car.v)>1)elapsed+=dt;
+const proj=perspective(1.05,canvas.width/canvas.height,.5,1800),view=viewMatrix(car.x- Math.sin(car.a)*9,5.4,car.z-Math.cos(car.a)*9,car.a);gl.clearColor(.62,.79,.91,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(program);gl.uniformMatrix4fv(loc.proj,false,new Float32Array(proj));gl.uniformMatrix4fv(loc.view,false,new Float32Array(view));gl.bindBuffer(gl.ARRAY_BUFFER,scene.buffer);gl.enableVertexAttribArray(loc.pos);gl.vertexAttribPointer(loc.pos,3,gl.FLOAT,false,24,0);gl.enableVertexAttribArray(loc.col);gl.vertexAttribPointer(loc.col,3,gl.FLOAT,false,24,12);gl.drawArrays(gl.TRIANGLES,0,scene.count);
+$("street").textContent=chosen[0]+" • vietinė 3D aplinka";$("info").textContent=Math.round(Math.abs(car.v)*3.6)+" km/h • "+elapsed.toFixed(1)+" s";requestAnimationFrame(tick)}
 </script></body></html>
