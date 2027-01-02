@@ -32,7 +32,7 @@ input{width:100%;font:inherit;font-size:1.1rem;padding:12px;border:0;border-radi
 <div id="mapwrap"><div id="map"></div><div id="cross">✛</div><button id="back">Atgal</button><button id="go">Važiuoti čia</button></div>
 <div class="sign" id="street"></div><div class="sign" id="info"></div><div id="arrow">▲</div>
 <button class="pad" id="L">◀</button><button class="pad" id="R">▶</button><button class="pad" id="B">Stabdis</button><button class="pad" id="G">Gazas</button>
-<div id="osm">© OpenStreetMap bendraautoriai</div>
+<div id="osm">© OpenStreetMap bendraautoriai, GRPK © LR aplinkos ministerija</div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
@@ -97,7 +97,14 @@ async function start(name,lat,lon,radius){
  const r=await ov(q);
  try{
   if(r){
-   if(game(name,lat,lon,JSON.parse(r.text).elements))$('menu').style.display='none';
+   let els=JSON.parse(r.text).elements;
+   if(Math.abs(lat-56.317)<.01&&Math.abs(lon-22.017)<.018){
+    try{const g=await(await fetch('zidikai_keliai.json')).json();
+     els=els.filter(e=>!e.tags?.highway).concat(g.map(([n,w,gr,p])=>({type:'way',tags:{highway:'residential',name:n,gw:w,gravel:gr},geometry:p.map(([a,o])=>({lat:a,lon:o}))}))
+      .filter(e=>e.geometry.some(q=>Math.hypot((q.lat-lat)*110574,(q.lon-lon)*62000)<R)));
+    }catch(e){console.warn(e)}
+   }
+   if(game(name,lat,lon,els))$('menu').style.display='none';
    else{busy=false;$('msg').textContent='Čia per mažai kelių. Pasirink kitą vietą.'}
    return;
   }
@@ -155,9 +162,9 @@ function game(name,lat0,lon0,els){
    const h=t.highway;
    if(/proposed|construction|platform|corridor/.test(h)||t.area==='yes')continue;
    const foot=/footway|path|steps|cycleway|bridleway/.test(h);
-   const w=foot?2:/motorway|trunk|primary/.test(h)?13:/secondary|tertiary/.test(h)?10:h==='service'||h==='track'?4.5:7.5;
-   line(p,w,foot?.04:.08+w/500,foot||h==='track'?path:asphalt);
-   if(!foot)for(let i=1;i<p.length;i++)roads.push({a:p[i-1],b:p[i],w,n:t.name});
+   const w=t.gw||(foot?2:/motorway|trunk|primary/.test(h)?13:/secondary|tertiary/.test(h)?10:h==='service'||h==='track'?4.5:7.5);
+   line(p,w,foot?.04:.08+w/500,foot||h==='track'||t.gravel?path:asphalt);
+   if(!foot)for(let i=1;i<p.length;i++)roads.push({a:p[i-1],b:p[i],w,n:t.name,g:t.gravel});
   }else if(t.waterway)line(p,35,.02,water);
   else if(p.length>3)flat(p,t.leisure?.01:.03,t.leisure?park:water);
  }
@@ -239,7 +246,7 @@ function game(name,lat0,lon0,els){
   if(key.G&&!fin){v+=14*dt;started=true}
   if(key.B)v-=24*dt;
   v*=1-(key.G?.1:.7)*dt;
-  const max=here.on?33:10;
+  const max=here.on?(here.s.g?24:33):10;
   if(v>max)v=Math.max(max,v-35*dt);v=Math.max(v,-8);
   ang+=((key.L?1:0)-(key.R?1:0))*dt*2.2*Math.max(-1,Math.min(1,v/7))/(1+Math.abs(v)/45);
   const ox=x,oz=z,fx=Math.sin(ang),fz=Math.cos(ang);
