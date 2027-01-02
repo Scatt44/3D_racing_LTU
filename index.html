@@ -134,11 +134,12 @@ function game(name,lat0,lon0,els){
    p.pop();if(p.length<3)continue;
    const big=/church|cathedral/.test(t.building);
    let h=parseFloat(t.height)||parseFloat(t['building:levels'])*3.2||(big?20:8);
-   const col=big?walls[2]:walls[e.id%5];
+   const col=big?walls[2]:R>500?color(['#d8b24a','#6f8f5a','#9a6a45','#ebe6da','#a8503c'][e.id%5]):walls[e.id%5];
+   const rc=R>500?color(['#9c4434','#55595f','#6b4a3a','#47604c'][e.id%4]):roof;
    let area=0,cx=0,cz=0;
    p.forEach((v,i)=>{const n=p[(i+1)%p.length];area+=v[0]*n[1]-n[0]*v[1];cx+=v[0]/p.length;cz+=v[1]/p.length});
    if(!t.height&&!t['building:levels']&&!big&&Math.abs(area)<500)h=3.8;
-   const out=area>0?1:-1,floors=Math.max(1,Math.round(h/3.2)),fh=h/floors,pitched=p.length<7&&h<15;
+   const out=area>0?1:-1,floors=Math.max(1,Math.round(h/3.2)),fh=h/floors,pitched=p.length<13&&h<15;
    const shade=c=>c.clone().multiplyScalar(.9+Math.random()*.18);
    const glass=color('#33475c'),wood=color('#5a3a22');
    p.forEach((v,i)=>{
@@ -153,10 +154,12 @@ function game(name,lat0,lon0,els){
       if(l>2.5){const door=!f&&k===bays>>1,w0=u0+.25/bays,w1=u1-.25/bays,lo=door?0:y0+fh*.3,hi=y0+fh*.78;
        quad(at(w0,lo,1),at(w1,lo,1),at(w1,hi,1),at(w0,hi,1),door?wood:shade(glass))}
      }
-     if(pitched)tri(at(k/bays,h),at((k+1)/bays,h),[cx,h+2.8,cz],shade(roof));
+     if(pitched)tri(at(k/bays,h),at((k+1)/bays,h),[cx,h+2.8,cz],shade(rc));
     }
    });
-   if(!pitched)flat(p,h,roof);
+   if(!pitched)flat(p,h,rc);
+   if(big){const T=h+14,q=[[cx-3,cz-3],[cx+3,cz-3],[cx+3,cz+3],[cx-3,cz+3]];
+    q.forEach((a,i)=>{const b=q[(i+1)%4];quad([a[0],0,a[1]],[b[0],0,b[1]],[b[0],T,b[1]],[a[0],T,a[1]],shade(walls[2]));tri([a[0],T,a[1]],[b[0],T,b[1]],[cx,T+11,cz],shade(roof))})}
    houses.push(p);
   }else if(t.highway){
    const h=t.highway;
@@ -167,6 +170,22 @@ function game(name,lat0,lon0,els){
    if(!foot)for(let i=1;i<p.length;i++)roads.push({a:p[i-1],b:p[i],w,n:t.name,g:t.gravel});
   }else if(t.waterway)line(p,35,.02,water);
   else if(p.length>3)flat(p,t.leisure?.01:.03,t.leisure?park:water);
+ }
+ const inside=(px,pz)=>houses.some(p=>{let c=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const a=p[i],b=p[j];if((a[1]>pz)!==(b[1]>pz)&&px<(b[0]-a[0])*(pz-a[1])/(b[1]-a[1])+a[0])c=!c}return c});
+ const leaves=['#3f7d3a','#579441','#2f6138'].map(color),trunk=color('#6a4a30'),white=color('#eeeeee');
+ let trees=0;
+ const tree=(x,z)=>{
+  if(trees>1200||inside(x,z)||roads.some(r=>{const dx=r.b[0]-r.a[0],dz=r.b[1]-r.a[1],t=Math.max(0,Math.min(1,((x-r.a[0])*dx+(z-r.a[1])*dz)/(dx*dx+dz*dz||1)));return Math.hypot(x-r.a[0]-t*dx,z-r.a[1]-t*dz)<r.w/2+2}))return;
+  trees++;const k=.8+Math.random()*.7,c=leaves[trees%3];
+  quad([x-.25,0,z],[x+.25,0,z],[x+.25,3*k,z],[x-.25,3*k,z],trunk);quad([x,0,z-.25],[x,0,z+.25],[x,3*k,z+.25],[x,3*k,z-.25],trunk);
+  for(const [y,w,top] of [[2,2.6,6],[4,1.9,8.5]]){const q=[[x-w*k,z],[x,z-w*k],[x+w*k,z],[x,z+w*k]];q.forEach((a,i)=>{const b=q[(i+1)%4];tri([a[0],y*k,a[1]],[b[0],y*k,b[1]],[x,top*k,z],c)})}
+ };
+ const rnd=v=>(Math.random()-.5)*v;
+ for(const p of houses)for(let i=0;i<3;i++)tree(p[0][0]+rnd(26),p[0][1]+rnd(26));
+ for(const r of roads){
+  const dx=r.b[0]-r.a[0],dz=r.b[1]-r.a[1],l=Math.hypot(dx,dz)||1,ux=dx/l,uz=dz/l;
+  for(let d=5;d<l;d+=14)for(const side of[-1,1])if(Math.random()<.4){const o=side*(r.w/2+4+Math.random()*5);tree(r.a[0]+ux*d-uz*o,r.a[1]+uz*d+ux*o)}
+  if(r.w>=6&&!r.g)for(let d=1;d+3<l;d+=8)line([[r.a[0]+ux*d,r.a[1]+uz*d],[r.a[0]+ux*(d+3),r.a[1]+uz*(d+3)]],.2,.12+r.w/500,white);
  }
  const near=roads.filter(s=>Math.hypot(...s.a)<R*.8),wide=near.filter(s=>s.w>=7),main=wide.length>30?wide:near;
  if(main.length<3)return false;
@@ -184,6 +203,14 @@ function game(name,lat0,lon0,els){
  scene.add(new THREE.Mesh(geo,new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide})));
  const ground=new THREE.Mesh(new THREE.PlaneGeometry(3000,3000),new THREE.MeshLambertMaterial({color:'#8aa77b'}));
  ground.rotation.x=-Math.PI/2;ground.position.y=-.2;scene.add(ground);
+
+ const half=R/Math.cos(lat0*Math.PI/180),mx=lon0*111319.49,my=Math.log(Math.tan(Math.PI/4+lat0*Math.PI/360))*6378137;
+ new THREE.TextureLoader().load(`https://www.geoportal.lt/mapproxy/nzt_ort10lt_recent_wm_public/MapServer/export?bbox=${mx-half},${my-half},${mx+half},${my+half}&bboxSR=3857&imageSR=3857&size=4096,4096&format=jpg&f=image`,t=>{
+  t.anisotropy=ren.capabilities.getMaxAnisotropy();
+  const o=new THREE.Mesh(new THREE.PlaneGeometry(2*R,2*R),new THREE.MeshBasicMaterial({map:t}));
+  o.rotation.x=-Math.PI/2;o.position.y=.2;scene.add(o);
+  $('osm').textContent+=', ortofoto © NŽT';
+ },undefined,()=>{$('osm').textContent+=' (ortofoto neįsikėlė)'});
 
  const used=new Set(),credits=[];
  function board(lat,lon,url,credit,link){
@@ -237,7 +264,6 @@ function game(name,lat0,lon0,els){
   const dx=s.b[0]-s.a[0],dz=s.b[1]-s.a[1],t=Math.max(0,Math.min(1,((x-s.a[0])*dx+(z-s.a[1])*dz)/(dx*dx+dz*dz||1)));
   const d=Math.hypot(x-s.a[0]-t*dx,z-s.a[1]-t*dz)-s.w/2;if(d<bd){bd=d;best=s}}
   return{s:best,on:bd<1}}
- const inside=(px,pz)=>houses.some(p=>{let c=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const a=p[i],b=p[j];if((a[1]>pz)!==(b[1]>pz)&&px<(b[0]-a[0])*(pz-a[1])/(b[1]-a[1])+a[0])c=!c}return c});
 
  cam.position.set(x-Math.sin(ang)*11,6,z-Math.cos(ang)*11);
  ren.setAnimationLoop(now=>{
